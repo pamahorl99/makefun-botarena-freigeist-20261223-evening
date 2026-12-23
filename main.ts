@@ -49,6 +49,16 @@ interface Moment {
 
 // Returns the bid for one moment, or null for pass.
 function decide(m: Moment): number | null {
+  // Robustness: a malformed moment (missing/non-numeric fields, or a
+  // non-positive size) can never yield a valid bid, so pass rather
+  // than letting NaN arithmetic produce a non-numeric answer.
+  if (
+    ![m.order, m.size, m.ceiling, m.capacity, m.seat].every(Number.isFinite) ||
+    m.size <= 0 ||
+    m.capacity < 0
+  ) {
+    return null;
+  }
   const cost = COST_PER_UNIT * m.size;
   // No valid bid exists: order does not fit, or ceiling is not above cost.
   if (m.size > m.capacity || m.ceiling <= cost) return null;
@@ -128,11 +138,15 @@ function main(): void {
   }
 
   const text = readFileSync(inPath, 'utf8');
-  const lines = text.split('\n');
-  const n = Number(lines[0]);
+  // Tolerate CRLF endings and stray blank lines in the input file.
+  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== '');
+  const declared = Number(lines[0]);
+  const n = Number.isFinite(declared) ? Math.max(0, Math.floor(declared)) : 0;
   const answers: string[] = [];
   for (let i = 1; i <= n; i++) {
-    const parts = lines[i].trim().split(/\s+/).map(Number);
+    // A missing/truncated moment line becomes `pass` via decide's guard,
+    // keeping exactly one answer line per declared moment.
+    const parts = (lines[i] ?? '').trim().split(/\s+/).map(Number);
     const moment: Moment = {
       order: parts[0],
       size: parts[1],
